@@ -1,0 +1,4 @@
+key,selected_model,permutation_max_abs,calibration_status
+REDDIT_BINARY_fold0_seed42,residual_joint,1.1920928955078125e-07,no_scale_met_target
+REDDIT_BINARY_fold0_seed43,residual_joint,1.1920928955078125e-07,no_scale_met_target
+REDDIT_BINARY_fold0_seed44,residual_linear,1.1920928955078125e-07,no_scale_met_target

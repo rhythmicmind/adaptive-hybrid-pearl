@@ -1,0 +1,6 @@
+{
+  "selected_variant": "residual_linear",
+  "val_accuracy": 0.9179487179487179,
+  "val_sensitivity": 1.9310217201709747,
+  "selection_rule": "val accuracy then sensitivity; floor=0.005"
+}

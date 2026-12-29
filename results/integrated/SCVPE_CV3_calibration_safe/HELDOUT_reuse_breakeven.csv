@@ -1,0 +1,4 @@
+seed,method,M,cache_preprocess_ms,saving_ms_per_query,min_queries_for_net_speedup
+42,anti_cv_all,32,1.9909439999992173,2.1207279999089224,1
+43,anti_cv_all,16,1.8094705001203693,1.978078499860203,1
+44,anti_cv_all,32,2.1185855000567244,2.268211749878901,1

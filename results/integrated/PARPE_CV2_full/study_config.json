@@ -1,0 +1,109 @@
+{
+  "RUN_MODE": "full",
+  "MODEL_VARIANT": "residual_joint",
+  "SEEDS": [
+    42,
+    43,
+    44
+  ],
+  "FOLD": 0,
+  "SETTINGS": {
+    "cal_graphs": 36,
+    "test_graphs": 64,
+    "cal_pairs": 16,
+    "trials": 8,
+    "budgets": [
+      4,
+      8,
+      16,
+      32,
+      64
+    ],
+    "reference_m": 512,
+    "latency_graphs": 16,
+    "latency_repeats": 4,
+    "bootstrap": 2000,
+    "chunk": 16
+  },
+  "PRED_BUDGET": 16,
+  "MATCHED_BASELINE_M": 16,
+  "LATENCY_BUDGETS": [
+    4,
+    8,
+    16,
+    32,
+    64
+  ],
+  "AMORTIZATION_REUSE_COUNTS": [
+    1,
+    5,
+    20,
+    100
+  ],
+  "parent_paper_config": {
+    "RUN_MODE": "paper",
+    "DATASET_NAME": "REDDIT-BINARY",
+    "SEEDS": [
+      42,
+      43,
+      44
+    ],
+    "FOLDS": [
+      0
+    ],
+    "PARAMS": {
+      "train_cap": null,
+      "val_cap": null,
+      "cal_cap": null,
+      "test_cap": null,
+      "epochs": 45,
+      "patience": 10,
+      "hidden": 48,
+      "pe_depth": 4,
+      "clf_depth": 3,
+      "m_train": 6,
+      "m_eval": 12,
+      "budgets": [
+        2,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "ref_m": 512,
+      "diag_graphs": 24,
+      "parity_pairs": 12,
+      "pilot_pairs": 6,
+      "cal_graphs": 64,
+      "sampling_graphs": 100,
+      "sampling_trials": 8,
+      "timing_graphs": 24,
+      "timing_repeats": 4,
+      "chunk": 12,
+      "boot": 2000
+    },
+    "VARIANTS": [
+      "no_pe",
+      "legacy_classification",
+      "residual_classification",
+      "residual_linear",
+      "residual_even",
+      "residual_joint"
+    ],
+    "USE_ORTHOGONAL": true,
+    "TARGET_ERR": 0.07,
+    "CAL_COVERAGE": 0.9,
+    "LOSS_LAMBDA": 0.12,
+    "LR": 0.001,
+    "WEIGHT_DECAY": 0.0001,
+    "device": "cuda",
+    "python": "3.13.16",
+    "torch": "2.11.0+cu130"
+  },
+  "device": "cuda",
+  "torch": "2.11.0+cu130",
+  "python": "3.13.16",
+  "source_name": "PARPE_parity_aware_study_outputs.zip",
+  "method_note": "Same mathematical controls and frozen model as CV-1; selective one-hop and cache optimized."
+}

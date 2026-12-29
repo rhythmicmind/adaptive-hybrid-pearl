@@ -1,0 +1,6 @@
+{
+  "selected_variant": "residual_joint",
+  "val_accuracy": 0.9538461538461539,
+  "val_sensitivity": 1.7325844118992488,
+  "selection_rule": "val accuracy then sensitivity; floor=0.005"
+}

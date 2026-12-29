@@ -1,0 +1,4 @@
+{
+  "status": "NOT_RUN",
+  "reason": "Enable RUN_FINANCIAL=True to download Elliptic and run 3-seed temporal classification."
+}

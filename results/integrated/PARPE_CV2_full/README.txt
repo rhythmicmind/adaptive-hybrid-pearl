@@ -1,0 +1,1 @@
+PAR-PE CV-2: optimized CV-1; primary endpoint paired reference-free variance. Compare cold and cached graph inference, with QR and preprocessing included. This is a PEARL-inspired system, NOT official R-PEARL. See notebook.

@@ -1,0 +1,27 @@
+{
+  "device": "cuda",
+  "torch": "2.11.0+cu130",
+  "python": "3.13.16",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "core_training": true,
+  "cv2": true,
+  "cv3": true,
+  "reddit_multi": false,
+  "csl": false,
+  "official": false,
+  "financial": false,
+  "cv3_reference_m": 64,
+  "cv3_budgets": [
+    4,
+    8,
+    16,
+    32,
+    64
+  ],
+  "cv3_cal_target_slack": 0.05,
+  "timestamp_utc": "2026-12-22T16:55:54.006271+00:00"
+}

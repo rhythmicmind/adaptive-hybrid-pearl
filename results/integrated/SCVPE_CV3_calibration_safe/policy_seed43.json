@@ -1,0 +1,26 @@
+[
+  {
+    "seed": 43,
+    "mode": "cold",
+    "method": "anti_cv_all",
+    "M": 16,
+    "cal_reference_method": "anti",
+    "cal_reference_M": 64,
+    "cal_baseline_mean_variance": 5.721533058192279e-05,
+    "cal_baseline_p90_variance": 7.246896223900992e-05,
+    "cal_candidate_count": 9,
+    "chosen_cal_latency_ms": 7.093797499919674
+  },
+  {
+    "seed": 43,
+    "mode": "cached",
+    "method": "anti_cv_all",
+    "M": 16,
+    "cal_reference_method": "anti",
+    "cal_reference_M": 64,
+    "cal_baseline_mean_variance": 5.721533058192279e-05,
+    "cal_baseline_p90_variance": 7.246896223900992e-05,
+    "cal_candidate_count": 9,
+    "chosen_cal_latency_ms": 5.254556999943816
+  }
+]
