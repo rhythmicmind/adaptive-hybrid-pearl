@@ -1,0 +1,13 @@
+# Scientific Python dependencies; use platform-compatible torch/torch-geometric builds.
+# The final Kaggle execution reported Python 3.13.16 and torch 2.11.0+cu130.
+numpy
+pandas
+scipy
+scikit-learn
+networkx
+matplotlib
+tqdm
+nbformat
+# Install PyTorch and PyTorch Geometric as appropriate for your CUDA environment:
+# torch
+# torch-geometric

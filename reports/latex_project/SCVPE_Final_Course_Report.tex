@@ -1,0 +1,413 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{mathtools}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{flafter}
+\usepackage{tikz}
+\usepackage{subcaption}
+\usepackage[percent]{overpic}
+\captionsetup[figure]{
+    font=small,
+    labelfont=bf,
+    labelsep=period,
+    justification=justified,
+    singlelinecheck=false
+}
+
+\captionsetup[table]{
+    font=small,
+    labelfont=bf,
+    labelsep=period,
+    justification=justified,
+    singlelinecheck=false
+}
+
+\captionsetup[subfigure]{
+    justification=centering,
+    singlelinecheck=true,
+    skip=2pt,
+    font=small
+}
+
+% Compact but readable float layout.
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{0pt}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{6}
+
+
+\usetikzlibrary{arrows.meta,fit,positioning,calc}
+
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+
+
+\usepackage{lastpage}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\MSE}{\operatorname{MSE}}
+\newcommand{\CV}{\mathrm{CV}}
+\newcommand{\anti}{\mathrm{anti}}
+\newcommand{\iid}{\mathrm{IID}}
+\renewcommand{\arraystretch}{1.12}
+\emergencystretch=3em
+\setlist[itemize]{nosep,leftmargin=*,topsep=2pt}
+\setlist[enumerate]{nosep,leftmargin=*,topsep=2pt}
+
+\title{\textbf{Variance-Reduced Random-Probe Graph Positional Encodings}\\[3pt]
+\large An Empirical Study of Probe Sensitivity, Antithetic Sampling, and Structural Control Variates}
+\author{%
+\begin{tabular}{cc}
+Sri Advaita Varakavi & Saleh A Saleh\\
+{\small Roll No. ZDA23B010} & {\small Roll No. ZDA23B001}
+\end{tabular}\\
+{\small B.S. Data Science and Artificial Intelligence, IIT Madras -- Zanzibar Campus}
+}
+\date{Graph Theory / Learning on Graphs Project\\Faculty advisor: Prof. Manoj Kumar\\22 December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Graph positional encodings (PEs) help graph neural networks distinguish structural patterns, but random-probe encoders must balance estimation precision against computational cost. We investigate this trade-off using a PEARL-inspired architecture, distinct from the official R-PEARL implementation. Our study progresses from a diagnosis of probe insensitivity to antithetic sampling and zero-mean graph-structural control variates. On REDDIT-BINARY, we compare three independently initialized models on one shared test fold. With frozen encoders, the structural controls reduce the variance remaining after antithetic sampling by 60--75\% at 16 encoder evaluations. We then fit control-variate coefficients and choose sampling budgets on separate calibration graphs. At a high-precision operating point, the frozen policies reduce cached inference latency by approximately 28.7\% relative to 64 antithetic evaluations. The held-out mean variance ratios are 0.682, 1.018, and 0.792; the precision allowance is not statistically assured for every seed. Cold-inference savings are small and uncertain, and no improvement in graph-classification accuracy over a no-PE GNN is established. These findings support structural control variates as an empirical route to efficient repeated graph encoding, while making clear the remaining limits in generalization and novelty.
+\end{abstract}
+
+\section{Introduction}
+Graph neural networks (GNNs) compute node representations by aggregating local information. On graphs with few node attributes, the representations may not distinguish structurally different nodes or graphs. Graph positional encodings (PEs) supplement the message-passing model with information about location and global structure. Spectral encodings can be effective but may require expensive eigendecomposition. PEARL \cite{pearl2025} instead passes random node identifiers or basis vectors through a learnable GNN, then aggregates their outputs to construct permutation-equivariant encodings. Its random-probe variant, R-PEARL, raises a practical question: how many probes are needed for an accurate encoding?
+
+We initially investigated \emph{Adaptive and Hybrid PEARL}: varying the number of probes according to graph structure, mixing random and structural identifiers, and modifying the encoder. Yet an early full experiment revealed a key confounder: high classification accuracy could coexist with almost no response to different random probes. Under such conditions, an apparent convergence of the positional encoding says little about the usefulness of the encoded structural information. Controlled recovery experiments increased probe sensitivity, but did not establish better classification.
+
+This led to a more focused question: \emph{Can we estimate a fixed, learned graph positional encoding more precisely, and can that extra precision reduce inference cost?} We first use antithetic probes $(z,-z)$ to cancel odd variation, then construct centered graph-propagation moments to reduce the remaining even variation. Since these statistical tools are established, our emphasis is on rigorous implementation, matched-budget comparisons, and whether the resulting savings survive actual GPU timing.
+
+\textbf{Contributions and scope.} We (i) document the probe-insensitivity failure mode and recovery tests, (ii) analyze antithetic sampling through an even--odd decomposition, (iii) construct and numerically validate structural control variates, and (iv) compare calibration-selected policies on held-out graphs, separating cached from cold inference. This is a \emph{PEARL-inspired} study, not a faithful reproduction of the authors' model. The official R-PEARL, CSL, REDDIT-MULTI-5K, and financial-forensics stages remain pending and are not used to support the results below.
+
+\section{Related Works}
+\textbf{Graph expressiveness.} Graph Isomorphism Networks (GINs) were introduced to study the expressive limits of neighborhood-aggregation GNNs \cite{gin2019}. Benchmarking work, including the Circular Skip Link (CSL) dataset, emphasizes controlled tests of structural distinction \cite{benchmark2023}. These considerations motivate our regular-graph stress tests and the no-PE GNN control.
+
+\textbf{Positional encoding.} PEARL \cite{pearl2025} learns stable, expressive graph PEs using randomly initialized node probes or basis vectors. The original study evaluates its own architecture, not the shallower residual models used here. Random Feature Propagation (RFP) \cite{rfp2023} also connects random graph features, repeated propagation, and structural encodings. Thus the use of random feature moments is not new; our specific experimental question concerns the variance--latency trade-off for a frozen learned encoder.
+
+\textbf{Monte Carlo variance reduction.} Antithetic variates and control variates are well-established techniques \cite{glasserman2004}. Randomized graph probes admit analytical moment calculations, suggesting centered structural signals as control variates. We report finite-sample observations and algebraic facts, but make no claim of a new general expressiveness or sequential-confidence theorem.
+
+\section{Method}
+\subsection{Random-probe graph encoder and evaluation protocol}
+Let $G=(V,E)$ be a graph with $N=|V|$ and adjacency-derived propagation operator $P\in\mathbb{R}^{N\times N}$. For a random node probe $z\sim\mathcal{N}(0,I_N)$, the learned encoder $\phi_\theta(G,z)\in\mathbb{R}^{N\times d}$ produces node-level representations. Our reference quantity is
+\begin{equation}
+\mu_\theta(G)=\E_z[\phi_\theta(G,z)],\qquad
+\widehat\mu_{\iid,M}=\frac{1}{M}\sum_{j=1}^{M}\phi_\theta(G,z_j).
+\label{eq:iid}
+\end{equation}
+The node representations are passed to a graph classifier. After training, we freeze the encoder to isolate sampling effects. Comparisons at equal $M$ count every encoder evaluation; the later efficiency study additionally measures preprocessing and latency. An independent 512-probe estimate supports approximation-error diagnostics. Our primary variance measurements instead use repeated independent trials, avoiding the assumption that a finite Monte Carlo reference is exact.
+
+For classification, we use REDDIT-BINARY with a stratified predefined fold, seeds 42, 43, and 44, up to 45 training epochs, and validation-selected checkpoints. The custom positional encoder has four layers; its downstream classifier has three (hidden width 48). We evaluate a size/degree logistic-regression control, a trained no-PE GNN, the original-style custom PE model, residual encoders, and linear-diffusion, even-moment, and joint auxiliary objectives. \emph{All three seeds share the same 200-graph test fold}; they are independent training initializations, not independent data splits. For the estimator study we freeze a \texttt{residual\_joint} model per seed and use 36 calibration graphs, 64 test graphs, eight independent trials per graph, and $M\in\{4,8,16,32,64\}$.
+
+\subsection{Parity decomposition and antithetic sampling}
+For one output coordinate of $f(z)=\phi_\theta(G,z)$, define
+\begin{equation}
+f_e(z)=\tfrac12[f(z)+f(-z)],\qquad f_o(z)=\tfrac12[f(z)-f(-z)].
+\label{eq:parity}
+\end{equation}
+Under the symmetric Gaussian distribution, $\E[f_o]=0$, and $\E[f_e]=\E[f]$. With even $M$, the antithetic estimator is
+\begin{equation}
+\widehat\mu_{\anti,M}=\frac{2}{M}\sum_{j=1}^{M/2}f_e(z_j).
+\end{equation}
+For independent probes and finite second moments, $\Var(\widehat\mu_{\iid,M})=(V_e+V_o)/M$ and $\Var(\widehat\mu_{\anti,M})=2V_e/M$, where $V_e=\Var(f_e)$ and $V_o=\Var(f_o)$. Hence antithetic pairing reduces variance precisely when $V_o>V_e$. The identity applies coordinatewise (or to trace covariance), and is \emph{not} an original theorem. It motivates measuring even/odd variance during training, rather than interpreting high probe sensitivity as desirable by itself.
+
+\subsection{Centered graph-moment control variates}
+For $z\sim\mathcal{N}(0,I_N)$, the $i$-th squared propagated signal satisfies
+\begin{equation}
+\E[(P^kz)_i^2]=[P^k(P^k)^\top]_{ii}.
+\label{eq:moments}
+\end{equation}
+We construct pointwise, zero-mean controls
+\begin{equation}
+C_0(z)=z^{\odot 2}-\mathbf 1,\quad
+C_k(z)=(P^kz)^{\odot 2}-\operatorname{diag}(P^k(P^k)^\top),\ k\in\{1,2\}.
+\label{eq:controls}
+\end{equation}
+For each node, let $C(z)=[C_0(z),C_1(z),C_2(z)]$ and let $B$ denote a learned linear coefficient map, fitted \emph{only on separate calibration graphs/probes}. Our antithetic-plus-control-variate estimator is
+\begin{equation}
+\widehat\mu_{\CV,M}=\frac{2}{M}\sum_{j=1}^{M/2}\big[f_e(z_j)-C(z_j)B\big].
+\label{eq:cv}
+\end{equation}
+Since $C(-z)=C(z)$ and $\E[C(z)]=0$, this estimator has the same expectation as \eqref{eq:iid} whenever calibration-fitted $B$ is held fixed independently of test probes. On graphs where an upper bound on sparse two-hop expansion is exceeded, the implementation sets the two-hop control to zero; that fallback is recorded rather than silently omitted. These facts justify unbiasedness but \emph{do not guarantee} lower variance for arbitrary coefficients.
+
+\subsection{Efficient implementation and calibrated policy}
+CV-1 computed sparse moments on CPU even when only one-hop features were required. CV-2 replaces this with GPU one-hop moment calculation, selective two-hop processing, and a per-graph cache. We verify numerical equivalence of the optimized and original moment definitions. We measure: \emph{cold inference}, including graph-statistic construction; \emph{cached inference}, when statistics already exist; and amortized latency for repeated use of the same graph.
+
+CV-3 selects a method and budget solely from calibration measurements. The reference is fixed antithetic sampling at $M=64$. A candidate must meet, on calibration data, both a mean-variance and a 90th-percentile variance criterion with at most 5\% slack; among feasible candidates, the policy selects the lowest measured calibration latency separately for cold and cached operation. The selected method and $M$ are frozen before evaluating 64 held-out test graphs per seed. This is \emph{empirical calibration}, not a distribution-free error guarantee.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=7mm and 10mm, every node/.style={font=\footnotesize},b/.style={draw,rounded corners,align=center,minimum height=9mm,fill=black!2},a/.style={-{Latex[length=2mm]},thick}]
+\node[b] (g) {Graph $G$, fixed trained encoder};
+\node[b,right=of g] (probe) {Gaussian probes\\$z,-z$};
+\node[b,right=of probe] (enc) {Antithetic\\encoder average};
+\node[b,below=of probe] (mom) {Centered graph moments\\$C_0,C_1,C_2$};
+\node[b,right=of mom] (fit) {Calibration-fitted\\coefficients $B$};
+\node[b,right=of fit] (end) {Corrected PE\\and classifier};
+\draw[a] (g)--(probe);\draw[a](probe)--(enc);\draw[a](probe)--(mom);\draw[a](mom)--(fit);\draw[a](enc.east)--++(.25,0)|-(end.north);\draw[a](fit)--(end);
+\end{tikzpicture}
+\caption{Structural control-variate pipeline. Separate calibration data determine the coefficients and the cold/cached sampling policy; evaluation uses frozen checkpoints and previously unseen test probes.}
+\label{fig:pipeline}
+\end{figure}
+
+\section{Results}
+\subsection{Theoretical Analysis}
+\begin{proposition}[Unbiasedness of the calibrated structural correction]
+Fix a graph $G$, an encoder $\phi_\theta$, and a coefficient map $B$ that is independent of the test probes. Assume $z\sim\mathcal N(0,I)$, integrable encoder outputs, and graph moments computed as in \eqref{eq:controls}. Then $\E[\widehat\mu_{\CV,M}\mid G,\theta,B]=\mu_\theta(G)$.
+\end{proposition}
+\begin{proof}
+By the Gaussian second-moment identity, $\E[C_k(z)\mid G]=0$ for $k=0,1,2$. Symmetry yields $\E[f_e(z)\mid G]=\E[f(z)\mid G]$. Applying linearity of expectation to \eqref{eq:cv} proves the claim. Setting a feature to zero under the documented sparse safety fallback preserves centering.
+\end{proof}
+This proof is a direct application of established Monte Carlo theory; it is included to document correctness rather than claim novel general-purpose statistics. A necessary engineering qualification is that a finite-precision approximate moment can introduce small numerical bias. The observed model-output equivalence checks are reported below. Graph-level coefficient generalization and optimal control selection remain empirical questions.
+
+\subsection{Experimental Results}
+\textbf{From adaptive sampling to variance reduction.} Our initial data audit covered 2{,}000 REDDIT-BINARY graphs, approximately 4{,}999 REDDIT-MULTI-5K graphs, and a 12{,}000-graph ZINC subset. Class-dependent graph sizes on REDDIT-BINARY motivated the size/degree baseline. The first full PEARL-inspired experiment achieved 91\% accuracy on 200 held-out graphs, but produced nearly identical predictions for $M=4,8,16,32$ and negligible probe-response variation. Small, unmatched recovery pilots subsequently showed that encoder reinitialization and auxiliary losses affect sensitivity, not that sensitivity improves classification. A parity-adaptive controller was slower than fixed antithetic sampling: its pilot probes added cost without changing the selected estimator family. These observations motivated the frozen-encoder variance study below.
+
+\begin{table}[t]
+\centering\small
+\caption{REDDIT-BINARY accuracy (\%, mean $\pm$ sample SD over three training seeds, one shared 200-graph test fold). Differences do not establish model superiority.}
+\label{tab:classification}
+\begin{tabular}{@{}lr@{}}\toprule
+Model & Test accuracy (\%)\\\midrule
+Size/degree logistic regression & $79.17\pm0.58$\\
+\textbf{No-PE GNN} & $\mathbf{91.00\pm1.73}$\\
+Initial PEARL-inspired encoder & $89.50\pm1.32$\\
+Residual PE encoder & $90.17\pm0.29$\\
+Residual + linear diffusion loss & $89.33\pm1.53$\\
+Residual + even-moment loss & $90.83\pm1.04$\\
+\textbf{Residual + joint auxiliary loss} & $\mathbf{91.00\pm0.50}$\\\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Classification is not improved.} Table~\ref{tab:classification} shows that the trained no-PE GNN and joint-objective PE model tie at 91.00\% mean accuracy, with the even-moment model at 90.83\%. The small differences do not support a claim of predictive superiority. Model rankings also differed in earlier nominally matched runs, motivating stronger determinism checks and additional folds. We retain the same \texttt{residual\_joint} model type across seeds in the estimator experiments so that variance comparisons are not confounded by switching architectures.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=.87\linewidth]{scvpe_report_assets/variance_vs_M.png}
+\caption{Estimator variance versus encoder evaluation budget on 64 test graphs per seed, averaged across three frozen \texttt{residual\_joint} models. Comparisons use eight stochastic trials per graph. The 0/1/2-hop structural controls reduce variance beyond antithetic pairing.}
+\label{fig:variance}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{CV-2 full study: matched-budget variance reduction at $M=16$ (64 test graphs per seed; eight trials). Confidence intervals are paired graph-bootstrap 95\% intervals for the \emph{variance ratio}, conditional on the frozen model.}
+\label{tab:variance}
+\begin{tabular}{@{}ccccc@{}}\toprule
+Seed & Antithetic variance & CV variance & Reduction & CV / antithetic (95\% CI)\\\midrule
+42 & 0.000333 & 0.000118 & 64.7\% & $0.353\ [0.333,0.377]$\\
+43 & 0.000231 & 0.000058 & 74.9\% & $0.251\ [0.238,0.266]$\\
+44 & 0.000558 & 0.000222 & 60.3\% & $0.397\ [0.385,0.409]$\\\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Structural controls reduce estimator variance.} Figure~\ref{fig:variance} and Table~\ref{tab:variance} report a 60--75\% reduction beyond antithetic sampling at the same $M=16$ budget. One-hop controls help less, but require less preprocessing. The larger reduction from two-hop controls becomes useful only when the saved encoder evaluations outweigh that additional cost. Graph-bootstrap confidence intervals are conditional on each frozen model and the common test fold; they do not capture uncertainty from retraining or resplitting. Numerical checks show that cached and cold embeddings agree within $10^{-6}$.
+
+\begin{table}[t]
+\centering\small
+\caption{CV-3 cached inference versus antithetic $M=64$. Policy budgets were frozen on calibration graphs; mean and p90 variance ratios were measured on held-out graphs, with no reselection.}
+\label{tab:cv3}
+\begin{tabular}{@{}ccrrrr@{}}\toprule
+Seed & CV $M$ & Mean ratio & p90 ratio & CV cached (ms) & Baseline (ms)\\\midrule
+42 & 32 & 0.682 & 0.647 & 5.255 & 7.376\\
+43 & 16 & 1.018 & 0.900 & 5.221 & 7.199\\
+44 & 32 & 0.792 & 0.757 & 5.295 & 7.563\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=.84\linewidth]{scvpe_report_assets/cv3_heldout.png}
+\caption{Frozen CV-3 cached policy, selected on calibration graphs, evaluated on held-out graphs. At seed 43, the mean variance ratio is slightly above 1 but below the predeclared 1.05 allowance; its bootstrap interval is approximately $[0.952,1.093]$, so the allowance is not established with high confidence for a new graph population.}
+\label{fig:cv3}
+\end{figure}
+
+\textbf{Calibrated efficiency depends on reuse.} CV-3 chooses and freezes its budget on calibration graphs before testing. Table~\ref{tab:cv3} and Figure~\ref{fig:cv3} report cached choices $M=32,16,32$, giving mean held-out variance ratios 0.682, 1.018, and 0.792 relative to fixed antithetic $M=64$. The mean observed cached-latency reduction is 28.7\% across seeds, based on 16 timed graphs and four repetitions per seed. When each graph's structural statistics must be constructed anew, the cold-latency point estimates improve by only 1.6--3.6\%, and every graph-bootstrap confidence interval includes zero. The p90 variance ratios for the frozen choices are below one, but seed 43 has uncertainty intervals crossing the predefined 1.05 allowance for both mean and p90 variance. Thus this is a promising \emph{cached, high-precision} result, not a universal acceleration or a proven precision guarantee.
+
+\textbf{Robustness and expressive-power checks.} Earlier notebooks passed node-permutation equivariance within numerical tolerance (errors on the order of $10^{-7}$), but did not reliably separate the regular pairs $C_6$ versus two disconnected triangles or $K_{3,3}$ versus triangular prism. These failures are observations for our learned shallow encoder and \emph{do not} contradict theoretical expressiveness results of official PEARL. A timed comparison of orthogonalized probes also did not demonstrate a clear improvement over the simpler antithetic method in this setting. Two-hop feature construction was skipped on a small number of graphs where sparse expansion exceeded the safety threshold.
+
+\section{Discussion}
+\textbf{Interpretation.} This study shows that reducing the \emph{sampling uncertainty of an existing positional encoding} is distinct from learning a better graph classifier. The structural correction consistently reduces estimator variance. At higher precision, the reduced number of neural-network evaluations translates to lower latency when graph moments are reused. This is the main practical contribution; the gain does not clearly survive the preprocessing cost of single-use graphs.
+
+\textbf{Limitations.} Graph-classification accuracy ties a strong no-PE baseline, so no downstream predictive gain is established. The original parity-adaptive controller was inefficient because pilot probes outweighed savings. Three training seeds share one REDDIT-BINARY test fold, and graph-bootstrap intervals cannot replace independent datasets or folds. Seed 43 does not have a statistically secured 5\% variance allowance. We establish no new general sampling theorem or distribution-free sequential guarantee. Official R-PEARL, CSL, REDDIT-MULTI-5K, and Elliptic experiments were disabled in the archived run (\texttt{final\_stage\_status.json}); none contributes evidence to this report.
+
+\textbf{Research outlook.} The highest-priority extension is to repeat calibrated p90/latency comparisons across additional folds and the original R-PEARL implementation. CSL can test whether the learned representations distinguish structural patterns; REDDIT-MULTI-5K can test dataset transfer. Elliptic financial forensics provides an application where graph reuse may be valuable, but adapting from graph to transaction-level prediction requires temporal evaluation and independent task baselines. Any future conference paper must also establish novelty relative to random propagation and classical variance-reduction methods.
+
+\textbf{Conclusion.} We moved from ineffective adaptive heuristics to a precisely defined, numerically verified structural control-variate estimator. Its supported advantage is 60--75\% less variance than antithetic sampling at $M=16$, together with roughly 29\% less cached inference latency under calibration-selected high-precision budgets. We do not claim universal acceleration, stronger graph expressiveness, or higher classification accuracy.
+
+\section*{Code availability}
+The accompanying organized submission archive contains the executed notebooks, settings, graph splits, checkpoints and results. The main completed notebook is
+\path{03_SCVPE_Control_Variates/13_SCVPE_Final_AllInOne_Core_Executed_OptionalStagesOff.ipynb},
+paired with \path{04_Experimental_Output_Archives/SCVPE_Integrated_Core_ThreeSeed_Results.zip}.
+Appendix~\ref{app:fileguide} lists all exact paths and their roles. No public repository is claimed for our implementation; the original authors' separate code is at \url{https://github.com/ehejin/Pearl-PE}.
+\section*{Data availability}
+REDDIT-BINARY and REDDIT-MULTI-5K are provided by TU Dortmund/TUDataset; CSL is distributed in standard graph benchmark collections; Elliptic is a public Bitcoin transaction dataset \cite{elliptic2019}. Only REDDIT-BINARY has completed full three-seed results in the archived study. All experiments use public or synthetic data.
+\section*{Supplementary information}
+The appendix documents experiment chronology, configurations, estimator assumptions, pending benchmarks, and the exact submission file organization. All quantitative results in the main text are grounded in the completed archive exported on 22 December 2026 at 16:55 UTC; pending experiments are excluded from the reported evidence.
+
+% ---------------------------- main report ends; references and appendix follow ----------------------------
+\clearpage
+\begin{thebibliography}{99}
+\bibitem{pearl2025} C. I. Kanatsoulis, E. Choi, S. Jegelka, J. Leskovec, and A. Ribeiro.
+Learning Efficient Positional Encodings with Graph Neural Networks. \emph{International Conference on Learning Representations (ICLR)}, 2025. \url{https://proceedings.iclr.cc/paper_files/paper/2025/hash/59883a1524bf58cf2dd86d0fc8d499e2-Abstract-Conference.html}.
+\bibitem{rfp2023} M. Eliasof, F. Frasca, B. Bevilacqua, E. Treister, G. Chechik, and H. Maron.
+Graph Positional Encoding via Random Feature Propagation. \emph{ICML}, PMLR 202:9202--9223, 2023. \url{https://proceedings.mlr.press/v202/eliasof23a.html}.
+\bibitem{gin2019} K. Xu, W. Hu, J. Leskovec, and S. Jegelka. How Powerful Are Graph Neural Networks? \emph{ICLR}, 2019. \url{https://arxiv.org/abs/1810.00826}.
+\bibitem{benchmark2023} V. P. Dwivedi \emph{et al.} Benchmarking Graph Neural Networks. \emph{Journal of Machine Learning Research}, 24, 2023. \url{https://jmlr.org/papers/v24/22-0567.html}.
+\bibitem{elliptic2019} M. Weber \emph{et al.} Anti-Money Laundering in Bitcoin: Experimenting with Graph Convolutional Networks for Financial Forensics. \emph{arXiv:1908.02591}, 2019. \url{https://arxiv.org/abs/1908.02591}.
+\bibitem{glasserman2004} P. Glasserman. \emph{Monte Carlo Methods in Financial Engineering}. Springer, 2004. Chapters on antithetic variates and control variates.
+\bibitem{tudataset} C. Morris \emph{et al.} TUDataset: A collection of benchmark datasets for learning with graphs. \emph{ICML Graph Representation Learning and Beyond Workshop}, 2020. \url{https://chrsmrrs.github.io/datasets/}.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\section{Chronological Research Record and Evidence Boundaries}
+\begin{table}[h]
+\centering\small
+\caption{Research sequence and main observations. Stages with different splits and budgets are not treated as matched comparisons.}
+\begin{tabular}{@{}p{.14\linewidth}p{.29\linewidth}p{.46\linewidth}@{}}\toprule
+Stage & Question/experiment & Observation\\\midrule
+01 & Data acquisition and EDA: REDDIT-B, REDDIT-M, ZINC; spectral cost & Graph-size signal and class imbalance in graph size motivate size/degree controls.\\
+02--03 & Adaptive $M$, hybrid random/structural IDs, uncertainty heuristics & Early small pilots showed no reliable adaptive advantage; results insufficient for significance.\\
+04 & From-scratch GIN PE with full REDDIT-B fold & 91\% test accuracy on 200 graphs but near-identical predictions across budgets, with weak probe responsiveness.\\
+05 & Fine-tuning and reinitialization diagnosis & Fresh initialization and auxiliary diffusion both changed probe sensitivity; best sampled accuracy depended on variant and sample size.\\
+Unified & Controlled initialization $\times$ auxiliary ablations, synthetic pairs & Probe sensitivity changed without consistent classification improvement; antithetic approach improved encoding error.\\
+PAR-PE & Layerwise even/odd decomposition; parity-adaptive policy & Odd variance often dominates; pilot overhead made adaptive controller less efficient than fixed antithetic.\\
+CV-1 & Zero-/one-/two-hop centered moment control variates & Pilot showed residual variance reduction, but original CPU preprocessing increased latency.\\
+CV-2 & Frozen-model full study; GPU and cache optimization & Matched-budget residual variance reductions of 62--75\% at $M=16$ over 64 test graphs per seed.\\
+CV-3 & Calibration-frozen policy, held-out variance/latency & About 29\% faster cached inference than antithetic $M=64$ for three seeds, conditional on chosen precision target.\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Quantities, Splits, and Reproduction Details}
+The most recent \texttt{PARPE\_study\_paper/experiment\_config.json} records REDDIT-BINARY, seeds $\{42,43,44\}$, fold $0$, 45 maximum epochs, hidden width 48, four-layer encoder, three-layer classifier, training sample budget 6, evaluation sample budget 12, and a reference budget of 512. Training checkpoints were selected by validation performance. The separate \texttt{PARPE\_CV2\_full/study\_config.json} records 36 calibration graphs, 64 test graphs, eight stochastic trials per graph, 16 timing graphs per seed, and four timing repetitions. The CV-3 policy is fitted to its calibration data and evaluated without selecting sampling budgets from test variance. Figures and tables are reproducible from the CSVs contained in the archived ZIP.
+
+\paragraph{Graph moment computation.} If a normalized row of $P$ is $p_i^\top$, then $\E[(p_i^\top z)^2]=\lVert p_i\rVert_2^2$; for two hops, the same identity applies to a row of $P^2$. The implementation includes the multiplicity of graph edges in the sparse matrix convention. For large sparse expansion, setting the two-hop control to zero avoids excessive materialization and preserves unbiasedness. A one-hop-only control omits unnecessary two-hop preprocessing. Repeated graph use can amortize the static moments, but not the network's per-probe forward passes.
+
+\paragraph{A caveat about covariance comparisons.} Repeated trial errors are not independent across nodes of the same graph. Hence confidence intervals resample \emph{graphs}, not individual node dimensions, and are conditional on the trained encoder and sampled fold. Full generalization requires independent folds, graph domains, and training runs. The observed calibration checks do not prove uniform approximation-error coverage under arbitrary stopping rules.
+
+\section{Held-Out p90 Audit and Computation Break-Even}
+The frozen CV-3 selections were re-examined using the archived graph-level variance results. The p90 variance ratio is the ratio of 90th percentiles of graphwise trial variance for selected candidate and fixed antithetic $M=64$, calculated \emph{after} the original reportable CSV was produced; it is not a newly optimized policy. For seeds 42, 43, and 44 in cached mode, these ratios are 0.647, 0.900, and 0.757, respectively. The mean ratios for these seeds are 0.682, 1.018, and 0.792. In particular, seed-43 bootstrap upper bounds for both mean and p90 ratios cross the 1.05 threshold, limiting the strength of the precision-constraint claim.
+
+If one graph is processed $R$ times, and $T_p$ denotes a once-per-graph precomputation cost, the amortized time of the structural CV is $T_{\CV}(R)=T_{\mathrm{cached}}+T_p/R$ while the no-precomputation fixed antithetic method has $T_{\anti}(R)\simeq T_{\anti,\mathrm{cached}}$. Thus the illustrative break-even reuse count follows $R>T_p/(T_{\anti,\mathrm{cached}}-T_{\CV,\mathrm{cached}})$ when the denominator is positive. This accounting identity is not a novel algorithmic theorem. In a real financial or cyber-forensics deployment, graph statistics can become invalid after an edge update and must then be recomputed or maintained incrementally.
+
+\section{Pending Experiments---Protocol Only}
+\textbf{Official PEARL:} Train the original authors' PEARL architecture with the supplied source code or an explicitly documented faithful port. Apply the same estimator comparison to its learned PE while separating architecture changes from sampling changes. The reference authors used deeper GIN models and more training epochs than our custom study; an upstream-architecture comparison with fewer epochs must not be labelled exact reproduction.
+
+\textbf{CSL and REDDIT-MULTI-5K:} Reproduce standard splits and controlled baselines; report classification accuracy, macro-F1, graph-level variance, approximation error at a fixed budget, and cold/cached latency. On CSL, the primary objective is structural expressiveness rather than assuming high REDDIT-B classification predicts expressive power.
+
+\paragraph{Elliptic Bitcoin financial forensics.} The public Elliptic benchmark includes illicit/licit/unknown transaction labels across 49 time steps. Use chronological training/validation/test windows, exclude unknown labels from supervised loss, and report PR-AUC, illicit-class recall/precision, macro-F1, and calibration. Its standard task is node classification, so translating a graph-classification PE model is a substantive adaptation; feature-only and time-respecting GNN controls are required. The study archive currently marks this stage \path{NOT_RUN}.
+
+\clearpage
+\section{Submission File Guide and Reproduction Map}
+\label{app:fileguide}
+The accompanying archive uses the \emph{exact filenames} listed below; earlier Kaggle names such as
+\texttt{gt-lproject-final-week} are superseded. The suggested reading order is
+\emph{final report} $\rightarrow$ \emph{Notebook 13} $\rightarrow$ \emph{integrated results archive}.
+Notebooks 01--12 document how the question evolved and provide supporting experiments.
+The latest Notebook 13 completed the core studies; the optional official R-PEARL,
+CSL, REDDIT-MULTI-5K and Elliptic stages were disabled in its saved execution.
+The exact old-to-new name mapping and checksums are in \path{FILE_RENAME_MANIFEST.csv}.
+
+\subsection*{Folder overview}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}p{.54\linewidth}p{.39\linewidth}@{}}\toprule
+\textbf{Folder} & \textbf{Contents}\\\midrule
+\path{00_Reports_and_Submission/} & Submission and progress documentation\\
+\path{01_Early_PE_Experiments/} & Foundational experiments (01--06)\\
+\path{02_PARPE_Parity_Study/} & Parity-aware experiments (07--09)\\
+\path{03_SCVPE_Control_Variates/} & Structural controls and integrated study (10--13)\\
+\path{04_Experimental_Output_Archives/} & Saved checkpoints, splits, and experiment results\\
+\path{90_Archived_Versions/} & Historical versions; not the primary reproduction path\\
+\bottomrule
+\end{tabular}
+\end{table}
+\FloatBarrier
+
+\subsection*{Exact files and roles}
+\begingroup\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.13}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.69\linewidth}>{\raggedright\arraybackslash}p{.25\linewidth}@{}}
+\toprule \textbf{Exact filename (inside indicated folder)} & \textbf{Role / status}\\\midrule
+\endfirsthead
+\toprule \textbf{Exact filename (inside indicated folder)} & \textbf{Role / status}\\\midrule
+\endhead
+\multicolumn{2}{@{}l}{\textbf{\path{00_Reports_and_Submission/}}}\\[2pt]
+\path{SCVPE_Final_Course_Report.pdf} & Final course report\\
+\path{SCVPE_Final_Report_Overleaf_Source.zip} & Editable LaTeX and figures\\
+\path{Week01_Research_Progress_and_Actionables.docx} & Week 1 progress\\
+\path{Week02_Adaptive_Hybrid_PE_Experimental_Findings.pdf} & Week 2 experiments\\
+\path{Week03_Encoder_Diagnostics_Progress_Slides.pdf} & Week 3 slides\\
+\addlinespace[4pt]
+\multicolumn{2}{@{}l}{\textbf{\path{01_Early_PE_Experiments/}}}\\[2pt]
+\path{01_Data_Collection_EDA_Benchmarks_Executed.ipynb} & Datasets, EDA, folds\\
+\path{02_Adaptive_Hybrid_PE_Training_Pilot_Revised_Source.ipynb} & Pilot training code; source-only\\
+\path{03_Uncertainty_Expressiveness_Robustness_Extended_Executed.ipynb} & Early sampling / graph tests\\
+\path{04_RandomProbe_Encoder_FromScratch_LongRun_Executed.ipynb} & Trained encoder; sensitivity\\
+\path{05_Encoder_Collapse_Diagnostics_Recovery_Executed.ipynb} & Recovery and ablations\\
+\path{06_Unified_PE_Research_Smoke_Executed.ipynb} & Unified smoke pilot\\
+\addlinespace[4pt]
+\multicolumn{2}{@{}l}{\textbf{\path{02_PARPE_Parity_Study/}}}\\[2pt]
+\path{07_PARPE_Parity_Quick_Executed.ipynb} & Parity quick pilot\\
+\path{08_PARPE_Parity_Full_Seed42_Executed.ipynb} & Full single-seed run\\
+\path{09_PARPE_Parity_Paper_ThreeSeeds_Executed.ipynb} & Three-seed parity study\\
+\addlinespace[4pt]
+\multicolumn{2}{@{}l}{\textbf{\path{03_SCVPE_Control_Variates/}}}\\[2pt]
+\path{10_SCVPE_CV1_Control_Variates_Pilot_Executed.ipynb} & Structural CV pilot\\
+\path{11_SCVPE_CV2_Optimized_Control_Variates_Full_Executed.ipynb} & Optimized CV-2\\
+\path{12_SCVPE_CV3_Integrated_ThreeSeed_Core_Executed.ipynb} & Three-seed CV-3 evidence\\
+\path{13_SCVPE_Final_AllInOne_Core_Executed_OptionalStagesOff.ipynb} & Main executed notebook; optional tests OFF\\
+\addlinespace[4pt]
+\multicolumn{2}{@{}l}{\textbf{\path{04_Experimental_Output_Archives/}}}\\[2pt]
+\path{PARPE_Parity_ThreeSeed_Results.zip} & Parity study outputs; partly duplicated\\
+\path{SCVPE_Integrated_Core_ThreeSeed_Results.zip} & Primary checkpoints / CSVs\\
+\path{Week03_Encoder_Recovery_Results.zip} & Recovery outputs\\
+\path{Week03_RandomProbe_LongRun_Results.zip} & Original long-run outputs\\
+\addlinespace[4pt]
+\multicolumn{2}{@{}l}{\textbf{\path{90_Archived_Versions/}}}\\[2pt]
+\path{02_Adaptive_Hybrid_PE_Training_Pilot_Original_Source.ipynb} & Superseded source\\
+\path{03_Uncertainty_Expressiveness_Robustness_Earlier_Executed.ipynb} & Superseded pilot\\
+\path{04_RandomProbe_Encoder_FromScratch_QuickRun_Executed.ipynb} & Earlier quick run\\
+\path{PEARL_Week03_Original_Collected_Archive.zip} & Original collected archive\\
+\path{Week03_RandomProbe_QuickRun_Results.zip} & Earlier quick-run results\\
+\addlinespace[4pt]
+\bottomrule
+\end{longtable}
+\endgroup
+
+\noindent\textbf{Archive root.} \path{README_FIRST.md} explains the study and recommended entry points;
+\path{FILE_RENAME_MANIFEST.csv} records the original names and SHA-256 checksums.
+The archived quick/older notebooks are kept for provenance, not as alternative main results.
+\textbf{Reproducing Tables 1--3:} start with
+\path{03_SCVPE_Control_Variates/13_SCVPE_Final_AllInOne_Core_Executed_OptionalStagesOff.ipynb}
+(or the separately completed CV-3 study), and consult
+\path{04_Experimental_Output_Archives/SCVPE_Integrated_Core_ThreeSeed_Results.zip}.
+Do not pool pilot and three-seed metrics: training budgets, graph subsets, and architectures differ.
+
+\end{document}
