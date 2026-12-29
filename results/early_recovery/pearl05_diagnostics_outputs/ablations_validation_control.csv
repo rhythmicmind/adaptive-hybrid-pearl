@@ -1,0 +1,9 @@
+split,ablation,accuracy,macro_F1,n_graphs
+validation_control,normal,0.9375,0.9374728614850196,48
+validation_control,zero_q,0.9375,0.9374728614850196,48
+validation_control,ones_q,0.9375,0.9374728614850196,48
+validation_control,zero_pe,0.5,0.3333333333333333,48
+validation_control,shuffle_pe,0.9375,0.9374728614850196,48
+validation_control,zero_struct,0.75,0.7482517482517483,48
+validation_control,zero_size,0.5833333333333334,0.4957983193277311,48
+validation_control,zero_struct_and_size,0.5,0.3333333333333333,48

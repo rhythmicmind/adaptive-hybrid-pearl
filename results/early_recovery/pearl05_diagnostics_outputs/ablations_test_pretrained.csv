@@ -1,0 +1,9 @@
+split,ablation,accuracy,macro_F1,n_graphs
+test_pretrained,normal,0.875,0.8747826086956522,24
+test_pretrained,zero_q,0.875,0.8747826086956522,24
+test_pretrained,ones_q,0.875,0.8747826086956522,24
+test_pretrained,zero_pe,0.5416666666666666,0.4197802197802198,24
+test_pretrained,shuffle_pe,0.875,0.8747826086956522,24
+test_pretrained,zero_struct,0.8333333333333334,0.8321678321678322,24
+test_pretrained,zero_size,0.5,0.3333333333333333,24
+test_pretrained,zero_struct_and_size,0.5,0.3333333333333333,24

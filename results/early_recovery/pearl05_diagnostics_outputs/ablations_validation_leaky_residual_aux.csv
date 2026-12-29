@@ -1,0 +1,9 @@
+split,ablation,accuracy,macro_F1,n_graphs
+validation_leaky_residual_aux,normal,0.9375,0.9374728614850196,48
+validation_leaky_residual_aux,zero_q,0.9375,0.9374728614850196,48
+validation_leaky_residual_aux,ones_q,0.9375,0.9374728614850196,48
+validation_leaky_residual_aux,zero_pe,0.5,0.3333333333333333,48
+validation_leaky_residual_aux,shuffle_pe,0.8958333333333334,0.8957881024750325,48
+validation_leaky_residual_aux,zero_struct,0.7291666666666666,0.7261956998683634,48
+validation_leaky_residual_aux,zero_size,0.5833333333333334,0.4957983193277311,48
+validation_leaky_residual_aux,zero_struct_and_size,0.5,0.3333333333333333,48
