@@ -1,0 +1,1 @@
+PAR-PE CV-1: benchmark files. Paired variance estimates are reference-free; approximate errors use independent references. Preserve the prior paper-mode checkpoint ZIP. No official PEARL reproduction or new formal theorem is claimed.
